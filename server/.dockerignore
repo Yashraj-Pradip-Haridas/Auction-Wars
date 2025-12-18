@@ -1,0 +1,12 @@
+node_modules
+npm-debug.log
+logs
+.env
+.env.local
+.git
+.gitignore
+Dockerfile
+docker-compose.yml
+*.md
+coverage
+.nyc_output
