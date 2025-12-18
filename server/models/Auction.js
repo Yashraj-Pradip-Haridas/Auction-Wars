@@ -49,17 +49,50 @@ const auctionSchema = new mongoose.Schema({
     bidCount: {
         type: Number,
         default: 0
-    }
+    },
+
+    // Payment tracking
+    paymentStatus: {
+        type: String,
+        enum: ['pending', 'paid', 'failed'],
+        default: 'pending'
+    },
+    paymentDeadline: {
+        type: Date
+    },
+    paidAt: {
+        type: Date
+    },
+
+    // Track all participants (bidders)
+    participants: [{
+        user: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        },
+        highestBid: Number,
+        bidCount: Number,
+        lastBidAt: Date
+    }]
 }, {
     timestamps: true
 });
 
-// Index for querying active auctions
+// Indexes
 auctionSchema.index({ status: 1, endTime: 1 });
+auctionSchema.index({ createdBy: 1, status: 1 });
+auctionSchema.index({ highestBidder: 1, status: 1 });
+auctionSchema.index({ 'participants.user': 1 });
 
 // Virtual to check if auction is expired
 auctionSchema.virtual('isExpired').get(function () {
     return new Date() > this.endTime;
+});
+
+// Virtual for payment time remaining
+auctionSchema.virtual('paymentTimeRemaining').get(function () {
+    if (!this.paymentDeadline) return null;
+    return Math.max(0, this.paymentDeadline - Date.now());
 });
 
 module.exports = mongoose.model('Auction', auctionSchema);

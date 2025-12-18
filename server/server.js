@@ -21,6 +21,7 @@ const { errorHandler, notFound } = require('./middleware/errorHandler');
 // Routes
 const authRoutes = require('./routes/auth');
 const auctionRoutes = require('./routes/auctions');
+const profileRoutes = require('./routes/profile');
 
 // Socket handlers
 const setupSocketHandlers = require('./socket/handlers');
@@ -85,6 +86,7 @@ app.use('/api', apiLimiter);
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/auctions', auctionRoutes);
+app.use('/api/users', profileRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

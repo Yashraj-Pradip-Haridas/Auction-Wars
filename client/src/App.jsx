@@ -7,6 +7,7 @@ import Signup from './pages/Signup';
 import Dashboard from './pages/Dashboard';
 import LiveAuction from './pages/LiveAuction';
 import CreateAuction from './pages/CreateAuction';
+import Profile from './pages/Profile';
 
 // Protected Route wrapper
 const ProtectedRoute = ({ children }) => {
@@ -68,6 +69,14 @@ function App() {
                     element={
                         <ProtectedRoute>
                             <CreateAuction />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/profile/:id"
+                    element={
+                        <ProtectedRoute>
+                            <Profile />
                         </ProtectedRoute>
                     }
                 />

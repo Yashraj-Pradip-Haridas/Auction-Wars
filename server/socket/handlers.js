@@ -1,5 +1,6 @@
 const Auction = require('../models/Auction');
 const Bid = require('../models/Bid');
+const User = require('../models/User');
 
 const setupSocketHandlers = (io) => {
     io.on('connection', (socket) => {
@@ -9,7 +10,7 @@ const setupSocketHandlers = (io) => {
         socket.on('join_auction', async (auctionId) => {
             try {
                 const auction = await Auction.findById(auctionId)
-                    .populate('createdBy', 'username')
+                    .populate('createdBy', 'username email profile trustScore rating verification')
                     .populate('highestBidder', 'username');
 
                 if (!auction) {
@@ -64,10 +65,9 @@ const setupSocketHandlers = (io) => {
                     auction.status = 'closed';
                     await auction.save();
                     socket.emit('bid_rejected', { message: 'Auction has ended' });
-                    io.to(auctionId).emit('auction_closed', {
-                        auction,
-                        winner: auction.highestBidder
-                    });
+
+                    // Handle auction completion
+                    await handleAuctionCompletion(io, auction);
                     return;
                 }
 
@@ -97,6 +97,11 @@ const setupSocketHandlers = (io) => {
                 auction.highestBidder = socket.user._id;
                 auction.bidCount += 1;
                 await auction.save();
+
+                // Update user stats
+                await User.findByIdAndUpdate(socket.user._id, {
+                    $inc: { 'stats.totalBidsPlaced': 1 }
+                });
 
                 // Populate bid info
                 await bid.populate('bidder', 'username');
@@ -132,4 +137,59 @@ const setupSocketHandlers = (io) => {
     });
 };
 
+// Handle auction completion - update stats for all participants
+async function handleAuctionCompletion(io, auction) {
+    try {
+        await auction.populate('createdBy', 'username email profile');
+        await auction.populate('highestBidder', 'username email');
+
+        // Get all unique bidders on this auction
+        const bidders = await Bid.distinct('bidder', { auction: auction._id });
+
+        // Update seller stats
+        await User.findByIdAndUpdate(auction.createdBy._id, {
+            $inc: {
+                'stats.totalEarned': auction.currentPrice
+            }
+        });
+
+        // Update all bidders' participation stats
+        for (const bidderId of bidders) {
+            const isWinner = auction.highestBidder &&
+                bidderId.toString() === auction.highestBidder._id.toString();
+
+            await User.findByIdAndUpdate(bidderId, {
+                $inc: {
+                    'stats.auctionsParticipated': 1,
+                    'stats.auctionsWon': isWinner ? 1 : 0,
+                    'stats.totalSpent': isWinner ? auction.currentPrice : 0
+                }
+            });
+        }
+
+        // Broadcast auction closed with seller contact info for winner
+        io.to(auction._id.toString()).emit('auction_closed', {
+            auction: {
+                ...auction.toObject(),
+                // Include seller contact info for the winner
+                sellerContact: {
+                    username: auction.createdBy.username,
+                    email: auction.createdBy.email,
+                    profile: auction.createdBy.profile
+                }
+            },
+            winner: auction.highestBidder ? {
+                _id: auction.highestBidder._id,
+                username: auction.highestBidder.username
+            } : null,
+            finalPrice: auction.currentPrice
+        });
+
+        console.log(`Auction completed: ${auction.title}, Winner: ${auction.highestBidder?.username || 'None'}`);
+    } catch (error) {
+        console.error('Error handling auction completion:', error);
+    }
+}
+
 module.exports = setupSocketHandlers;
+module.exports.handleAuctionCompletion = handleAuctionCompletion;
