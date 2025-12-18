@@ -20,7 +20,7 @@ router.get('/', asyncHandler(async (req, res) => {
 
     const [auctions, total] = await Promise.all([
         Auction.find(query)
-            .populate('createdBy', 'username')
+            .populate('createdBy', 'username trustScore profile rating verification badges')
             .populate('highestBidder', 'username')
             .sort({ endTime: 1 })
             .skip(skip)
@@ -43,8 +43,8 @@ router.get('/', asyncHandler(async (req, res) => {
 // @access  Public
 router.get('/:id', auctionValidation.getById, asyncHandler(async (req, res) => {
     const auction = await Auction.findById(req.params.id)
-        .populate('createdBy', 'username')
-        .populate('highestBidder', 'username');
+        .populate('createdBy', 'username email profile trustScore rating verification badges')
+        .populate('highestBidder', 'username email profile');
 
     if (!auction) {
         throw new NotFoundError('Auction not found');
@@ -82,7 +82,13 @@ router.post('/', protect, createAuctionLimiter, auctionValidation.create, asyncH
         createdBy: req.user._id
     });
 
-    await auction.populate('createdBy', 'username');
+    // Update user stats
+    const User = require('../models/User');
+    await User.findByIdAndUpdate(req.user._id, {
+        $inc: { 'stats.auctionsCreated': 1 }
+    });
+
+    await auction.populate('createdBy', 'username trustScore profile');
 
     logger.info(`Auction created: ${auction.title} by ${req.user.username}`);
 

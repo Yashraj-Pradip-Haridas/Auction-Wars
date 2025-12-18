@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 import AuctionCard from '../components/AuctionCard';
 
 const Dashboard = () => {
@@ -9,13 +10,17 @@ const Dashboard = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [timers, setTimers] = useState({});
+    const [filter, setFilter] = useState('all');
     const { socket } = useSocket();
+    const { user } = useAuth();
 
     // Fetch auctions
     useEffect(() => {
         const fetchAuctions = async () => {
             try {
-                const response = await axios.get('/api/auctions');
+                setLoading(true);
+                const status = filter === 'all' ? 'active' : filter;
+                const response = await axios.get(`/api/auctions?status=${status}`);
                 setAuctions(response.data.auctions);
 
                 // Initialize timers
@@ -32,7 +37,7 @@ const Dashboard = () => {
         };
 
         fetchAuctions();
-    }, []);
+    }, [filter]);
 
     // Update timers every second
     useEffect(() => {
@@ -82,6 +87,11 @@ const Dashboard = () => {
         };
     }, [socket]);
 
+    // Filter auctions for "my" tab
+    const displayedAuctions = filter === 'my'
+        ? auctions.filter(a => a.createdBy?._id === user?.id)
+        : auctions;
+
     if (loading) {
         return (
             <div className="loading-page">
@@ -96,14 +106,38 @@ const Dashboard = () => {
             <div className="container">
                 <div className="dashboard-header">
                     <div>
-                        <h1 className="dashboard-title">Active Auctions</h1>
+                        <h1 className="dashboard-title">Auctions</h1>
                         <p className="dashboard-subtitle">
-                            {auctions.length} {auctions.length === 1 ? 'auction' : 'auctions'} available
+                            {displayedAuctions.length} {displayedAuctions.length === 1 ? 'auction' : 'auctions'} available
                         </p>
                     </div>
                     <Link to="/create" className="btn btn-primary">
                         + Create Auction
                     </Link>
+                </div>
+
+                {/* Filter Tabs */}
+                <div style={{
+                    display: 'flex',
+                    gap: '0.5rem',
+                    marginBottom: '2rem',
+                    borderBottom: '1px solid var(--border-color)',
+                    paddingBottom: '1rem'
+                }}>
+                    {[
+                        { key: 'all', label: '🔥 Active' },
+                        { key: 'closed', label: '✓ Ended' },
+                        { key: 'my', label: '📦 My Auctions' }
+                    ].map(tab => (
+                        <button
+                            key={tab.key}
+                            className={`btn ${filter === tab.key ? 'btn-primary' : 'btn-ghost'}`}
+                            onClick={() => setFilter(tab.key)}
+                            style={{ fontSize: '0.875rem' }}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
                 </div>
 
                 {error && (
@@ -113,20 +147,24 @@ const Dashboard = () => {
                 )}
 
                 <div className="auctions-grid">
-                    {auctions.length === 0 ? (
+                    {displayedAuctions.length === 0 ? (
                         <div className="empty-state">
                             <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                                 <rect x="3" y="3" width="18" height="18" rx="2" />
                                 <path d="M12 8v4m0 4h.01" />
                             </svg>
-                            <h3 className="empty-state-title">No active auctions</h3>
-                            <p className="empty-state-text">Be the first to create an auction!</p>
+                            <h3 className="empty-state-title">
+                                {filter === 'my' ? 'No auctions created' : 'No active auctions'}
+                            </h3>
+                            <p className="empty-state-text">
+                                {filter === 'my' ? 'Create your first auction!' : 'Be the first to create an auction!'}
+                            </p>
                             <Link to="/create" className="btn btn-primary">
                                 Create Auction
                             </Link>
                         </div>
                     ) : (
-                        auctions.map(auction => (
+                        displayedAuctions.map(auction => (
                             <AuctionCard
                                 key={auction._id}
                                 auction={auction}
